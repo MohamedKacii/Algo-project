@@ -15,29 +15,28 @@
 using namespace std;
 
 struct Item {
-    int index;        // item_index from the csv (starts at 1)
+    int index;
     long long weight;
     long long profit;
 };
 
 struct Instance {
-    string id;        // ex: KB000001
-    string family;    // ex: uncorrelated
+    string id;
+    string family;
     int n;
     int replicate;
     long long capacity;
     vector<Item> items;
 };
 
-// result returned by every algorithm
 struct Result {
-    long long value = 0;          // best total profit found
-    long long weight = 0;         // total weight of the chosen items
-    vector<int> chosen;           // item indexes (1-based, like in the csv)
-    bool timeout = false;         // true if we stopped before the end
-    long long nodes = 0;          // number of nodes of the decision tree visited
-    long long memBytes = 0;       // memory used by the exploration (stack)
-    int maxDepth = 0;             // deepest level reached / biggest stack size
+    long long value = 0;
+    long long weight = 0;
+    vector<int> chosen;
+    bool timeout = false;
+    long long nodes = 0;
+    long long memBytes = 0;
+    int maxDepth = 0;
 };
 
 // folder name looks like knapsack_n0010, knapsack_n10000

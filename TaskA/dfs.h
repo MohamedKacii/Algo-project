@@ -17,28 +17,26 @@ using namespace std;
 
 typedef chrono::steady_clock Clock;
 
-// we look at the clock only every 2^20 nodes, reading it each time is slow
 const long long CHECK_EVERY = (1LL << 20) - 1;
 
 // ---------------------------------------------------------------
 // Recursive DFS
 // ---------------------------------------------------------------
 
-// variables shared by the recursive calls (so we dont pass 10 parameters)
 static const Instance* R_ins;
 static long long R_bestValue;
 static long long R_bestWeight;
-static vector<int> R_current;     // items taken on the current path
-static vector<int> R_bestSet;     // items of the best leaf
+static vector<int> R_current;
+static vector<int> R_bestSet;
 static long long R_nodes;
 static bool R_timeout;
 static Clock::time_point R_deadline;
-static char* R_stackBase;         // address of a variable in the first call
-static long long R_maxStackBytes; // how deep the call stack went in bytes
+static char* R_stackBase;
+static long long R_maxStackBytes;
 static int R_maxDepth;
 
 static void recExplore(int i, long long weight, long long value) {
-    char marker; // only used to know where we are in the call stack
+    char marker;
     long long used = (long long)(R_stackBase - &marker);
     if (used > R_maxStackBytes) R_maxStackBytes = used;
     if (i > R_maxDepth) R_maxDepth = i;
@@ -59,10 +57,8 @@ static void recExplore(int i, long long weight, long long value) {
 
     const Item& it = R_ins->items[i];
 
-    // branch 1 : we do not take item i
     recExplore(i + 1, weight, value);
 
-    // branch 2 : we take item i (only if it fits)
     if (weight + it.weight <= R_ins->capacity) {
         R_current.push_back(it.index);
         recExplore(i + 1, weight + it.weight, value + it.profit);
@@ -101,18 +97,17 @@ inline Result dfsRecursive(const Instance& ins, double timeoutSec) {
 // Iterative DFS
 // ---------------------------------------------------------------
 
-// one node of the decision tree
 struct State {
-    int i;                   // next item to decide
-    long long weight;        // weight so far
-    long long value;         // value so far
-    unsigned long long taken; // bit k = 1 if item k was taken (so n <= 64)
+    int i;
+    long long weight;
+    long long value;
+    unsigned long long taken;
 };
 
 inline Result dfsIterative(const Instance& ins, double timeoutSec) {
     Result r;
     int n = ins.items.size();
-    if (n > 64) { // the bitmask can not hold more, and 2^64 nodes is impossible anyway
+    if (n > 64) {
         r.timeout = true;
         return r;
     }
@@ -147,8 +142,7 @@ inline Result dfsIterative(const Instance& ins, double timeoutSec) {
         }
 
         const Item& it = ins.items[s.i];
-        // we push "take" first and "dont take" second, so "dont take" is popped first.
-        // this gives the same visiting order as the recursive version.
+        // "take" is pushed first so "skip" is popped first, same order as the recursive version
         if (s.weight + it.weight <= ins.capacity) {
             stack.push_back({s.i + 1, s.weight + it.weight, s.value + it.profit,
                              s.taken | (1ULL << s.i)});
