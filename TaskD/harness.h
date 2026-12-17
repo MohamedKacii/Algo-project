@@ -137,32 +137,48 @@ Run runOnce(Algo f,const Inst& in,double tmax,long memMB)
         memcpy(&cnt, c + head - sizeof cnt, sizeof cnt);
     }
     if (buf.size() < head || buf.size() != head + cnt * sizeof(int)){
+        
         if(WIFEXITED(st) && WEXITSTATUS(st) == 5) r.status = "unsupported";
+       
         else if (WIFEXITED(st) && WEXITSTATUS(st) == 3) r.status = "memory";
+        
+        
         else if(WIFSIGNALED(st) && WTERMSIG(st) == SIGKILL) r.status = "memory";
+        
         else r.status = "crash";
+        
+        
         return r;
     }
 
     const char* c = buf.data();
     memcpy(&r.ms, c, sizeof(double)); c += sizeof(double);
     memcpy(&r.val, c, sizeof(long long)); c += sizeof(long long);
+  
     memcpy(&r.kb, c, sizeof(long)); c += sizeof(long);
     c += sizeof(long long);
+    
     r.items.resize(cnt);
+    
     if (cnt > 0) memcpy(r.items.data(), c, cnt * sizeof(int));
     return r;
 }
 
 Run bench(Algo f, const Inst& in, int reps, double tmax, long memMB){
+    
     Run tot;
     double sum = 0;
+    
     for(int i = 0; i < reps; i++){
+    
         Run r = runOnce(f, in, tmax, memMB);
+        
         if (r.status != "ok") return r;
+        
         if(i == 0) tot = r;
         tot.kb = max(tot.kb, r.kb);
         sum += r.ms;
+        
         if (i == 0 && r.ms > 1000) reps = 1;
     }
     tot.ms = sum / reps;
@@ -170,19 +186,28 @@ Run bench(Algo f, const Inst& in, int reps, double tmax, long memMB){
 }
 
 struct GRun {
-    FracRes res;
+    
+FracRes res;
     double us = 0;
 };
 
+
+
 GRun timeGreedy(const Inst& in, int s, int reps){
     GRun g;
+
     double sum = 0;
     for(int i = 0; i < reps; i++){
+    
         auto t0 = chrono::steady_clock::now();
+       
         FracRes r = greedyFrac(in.w, in.p, in.cap, s);
         sum += secSince(t0) * 1e6;
+        
         if (i == reps - 1) g.res = r;
     }
+ 
+    
     g.us = sum / reps;
     return g;
 }
