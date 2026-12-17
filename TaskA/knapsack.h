@@ -1,6 +1,5 @@
 // knapsack.h
-// Data structures for the 0/1 knapsack and the function that reads the dataset.
-// Dataset layout: <dataset>/knapsack_nXXXX/instances_nXXXX.csv  and  items_nXXXX.csv
+//here we put the structs and we read the files of the dataset
 
 #ifndef KNAPSACK_H
 #define KNAPSACK_H
@@ -9,10 +8,10 @@
 #include <vector>
 #include <map>
 #include <fstream>
-#include <sstream>
+#include <cstdlib>
 #include <cstdio>
-
 using namespace std;
+
 
 struct Item {
     int index;
@@ -20,94 +19,121 @@ struct Item {
     long long profit;
 };
 
-struct Instance {
+struct Instance{
     string id;
     string family;
     int n;
     int replicate;
-    long long capacity;
+    long long capacity;   // the W of the bag
     vector<Item> items;
 };
 
 struct Result {
     long long value = 0;
     long long weight = 0;
+
     vector<int> chosen;
     bool timeout = false;
     long long nodes = 0;
-    long long memBytes = 0;
+    long long memBytes=0;
     int maxDepth = 0;
 };
 
-// folder name looks like knapsack_n0010, knapsack_n10000
-inline string sizeName(int n) {
-    char buf[32];
-    if (n < 10000) sprintf(buf, "n%04d", n);
-    else sprintf(buf, "n%d", n);
-    return string(buf);
+
+//folder is like knapsack_n0010  so we need to add the zeros
+inline string sizeName( int n ){
+    string s = to_string(n);
+    while(s.size() < 4)
+        s = "0" + s;
+    return "n" + s;
 }
 
-// splits one csv line on commas
-inline vector<string> splitLine(const string& line) {
+// cut one line of the csv at every comma
+inline vector<string> splitLine(string line)
+{
     vector<string> parts;
-    string cur;
-    stringstream ss(line);
-    while (getline(ss, cur, ',')) parts.push_back(cur);
+    string word = "";
+
+    for (int i = 0; i < line.size(); i++) {
+        if (line[i] == ',') {
+            parts.push_back(word);
+            word = "";
+        }
+        else if (line[i] != '\r') {     // windows puts \r at the end
+            word += line[i];
+        }
+    }
+    parts.push_back( word );
     return parts;
 }
 
-// reads all the instances of size n (returns them in file order)
-inline vector<Instance> loadInstances(const string& datasetDir, int n) {
+//Reads all instances with size n
+inline vector<Instance> loadInstances(string datasetDir, int n)
+{
     string s = sizeName(n);
     string folder = datasetDir + "/knapsack_" + s + "/";
+
     vector<Instance> list;
-    map<string, int> pos;   // instance id -> position in list
+    map<string,int> pos;    // id -> where it is in the list
 
     ifstream fin(folder + "instances_" + s + ".csv");
     if (!fin) {
-        printf("cannot open %s\n", (folder + "instances_" + s + ".csv").c_str());
+        printf("Cant open the file %s\n", (folder + "instances_" + s + ".csv").c_str());
         return list;
     }
+
     string line;
-    getline(fin, line); // header
+    getline(fin, line);   //first line is the header, skip it
+
     while (getline(fin, line)) {
-        if (line.empty()) continue;
-        if (line.back() == '\r') line.pop_back();
+        if (line == "" || line == "\r") continue;
+
         vector<string> p = splitLine(line);
+
         Instance ins;
         ins.id = p[0];
         ins.family = p[1];
-        ins.n = stoi(p[2]);
-        ins.replicate = stoi(p[3]);
-        ins.capacity = stoll(p[4]);
+        ins.n = atoi(p[2].c_str());
+        ins.replicate = atoi( p[3].c_str() );
+        ins.capacity = atoll(p[4].c_str());
+
         pos[ins.id] = list.size();
         list.push_back(ins);
     }
 
+    //now the items file
     ifstream fit(folder + "items_" + s + ".csv");
-    getline(fit, line); // header
-    while (getline(fit, line)) {
-        if (line.empty()) continue;
-        if (line.back() == '\r') line.pop_back();
+    getline(fit, line);
+
+    while(getline(fit, line)) {
+        if (line == "" || line == "\r") continue;
         vector<string> p = splitLine(line);
+
         Item it;
-        it.index = stoi(p[1]);
-        it.weight = stoll(p[2]);
-        it.profit = stoll(p[3]);
-        list[pos[p[0]]].items.push_back(it);
+        it.index = atoi(p[1].c_str());
+        it.weight = atoll( p[2].c_str() );
+        it.profit = atoll(p[3].c_str());
+
+        list[ pos[p[0]] ].items.push_back(it);
     }
+
     return list;
 }
 
-// keeps only the first k instances of each family (k <= 0 means keep all)
-inline vector<Instance> sampleByFamily(const vector<Instance>& all, int k) {
-    if (k <= 0) return all;
-    map<string, int> count;
+
+// only keep the first k of every family (if k is 0 we keep everything)
+inline vector<Instance> sampleByFamily(vector<Instance> all, int k) {
+    if (k <= 0)
+        return all;
+
+    map<string, int> howMany;
     vector<Instance> out;
-    for (const Instance& ins : all) {
-        if (count[ins.family] < k) {
-            out.push_back(ins);
-            count[ins.family]++;
+
+    for (int i = 0; i < all.size(); i++)
+    {
+        if (howMany[all[i].family] < k) {
+            out.push_back(all[i]);
+            howMany[ all[i].family ]++;
         }
     }
     return out;

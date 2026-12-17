@@ -1,140 +1,159 @@
-// dfs.h
-// Part A : exhaustive search for the 0/1 knapsack with Depth First Search.
-//   - dfsRecursive : explores the decision tree with recursive calls
-//   - dfsIterative : same exploration but with our own stack
-// At level i of the tree we decide for item i : exclude it or include it.
-// We only include an item if it still fits in the knapsack (feasibility check).
-// No upper bound pruning, so it stays an exhaustive search (not branch and bound).
+//dfs.h
+// Part A : exhaustive search with DFS for the 0/1 knapsack
+// for every item we have 2 choices : dont take it, or take it (only if it fits)
+// we dont cut branches with a bound, so its NOT branch and bound
 
 #ifndef DFS_H
 #define DFS_H
 
 #include "knapsack.h"
 #include <chrono>
-#include <vector>
-
 using namespace std;
 
 typedef chrono::steady_clock Clock;
 
-const long long CHECK_EVERY = (1LL << 20) - 1;
 
-// ---------------------------------------------------------------
-// Recursive DFS
-// ---------------------------------------------------------------
+// ---------- recursive version ----------
 
-static const Instance* R_ins;
-static long long R_bestValue;
-static long long R_bestWeight;
-static vector<int> R_current;
-static vector<int> R_bestSet;
-static long long R_nodes;
-static bool R_timeout;
-static Clock::time_point R_deadline;
-static char* R_stackBase;
-static long long R_maxStackBytes;
-static int R_maxDepth;
+// global variables so we dont pass too many things to the function
+const Instance* curIns;
+long long bestVal;
+long long bestW;
+vector<int> currentItems;
+vector<int> bestItems;
 
-static void recExplore(int i, long long weight, long long value) {
-    char marker;
-    long long used = (long long)(R_stackBase - &marker);
-    if (used > R_maxStackBytes) R_maxStackBytes = used;
-    if (i > R_maxDepth) R_maxDepth = i;
+long long nbNodes;
+bool timeIsUp;
+Clock::time_point stopTime;
 
-    R_nodes++;
-    if ((R_nodes & CHECK_EVERY) == 0 && Clock::now() > R_deadline) R_timeout = true;
-    if (R_timeout) return;
+char* stackStart;       //to mesure the memory of the recursion
+long long maxStack;
+int deepest;
 
-    int n = R_ins->items.size();
-    if (i == n) { // leaf = one complete solution
-        if (value > R_bestValue) {
-            R_bestValue = value;
-            R_bestWeight = weight;
-            R_bestSet = R_current;
+
+void recExplore(int i, long long weight, long long value)
+{
+    // the adress of a local variable tells us how deep the stack is
+    char here;
+    long long used = stackStart - &here;
+    if (used > maxStack) maxStack = used;
+
+    if (i > deepest)
+        deepest = i;
+
+    nbNodes++;
+
+    //looking at the clock every time is slow so only every 1000000 nodes
+    if (nbNodes % 1000000 == 0) {
+        if (Clock::now() > stopTime) timeIsUp = true;
+    }
+    if (timeIsUp) return;
+
+
+    if (i == curIns->items.size()) {   // end of the tree (leaf)
+        if (value > bestVal) {
+            bestVal = value;
+            bestW = weight;
+            bestItems = currentItems;
         }
         return;
     }
 
-    const Item& it = R_ins->items[i];
+    const Item& it = curIns->items[i];
 
-    recExplore(i + 1, weight, value);
+    // 1) dont take the item
+    recExplore(i+1, weight, value);
 
-    if (weight + it.weight <= R_ins->capacity) {
-        R_current.push_back(it.index);
+    // 2) take it if there is place
+    if (weight + it.weight <= curIns->capacity) {
+        currentItems.push_back(it.index);
         recExplore(i + 1, weight + it.weight, value + it.profit);
-        R_current.pop_back();
+        currentItems.pop_back();     //remove it again (backtrack)
     }
 }
 
-inline Result dfsRecursive(const Instance& ins, double timeoutSec) {
-    R_ins = &ins;
-    R_bestValue = -1;
-    R_bestWeight = 0;
-    R_current.clear();
-    R_bestSet.clear();
-    R_nodes = 0;
-    R_timeout = false;
-    R_deadline = Clock::now() + chrono::microseconds((long long)(timeoutSec * 1e6));
-    R_maxStackBytes = 0;
-    R_maxDepth = 0;
-    char base;
-    R_stackBase = &base;
+
+inline Result dfsRecursive(const Instance& ins, double timeoutSec)
+{
+    //reset everything
+    curIns = &ins;
+    bestVal = -1;
+    bestW = 0;
+    currentItems.clear();
+    bestItems.clear();
+    nbNodes = 0;
+    timeIsUp = false;
+    stopTime = Clock::now() + chrono::milliseconds((long long)(timeoutSec * 1000));
+    maxStack = 0;
+    deepest = 0;
+
+    char start;
+    stackStart = &start;
 
     recExplore(0, 0, 0);
 
     Result r;
-    r.value = R_bestValue;
-    r.weight = R_bestWeight;
-    r.chosen = R_bestSet;
-    r.timeout = R_timeout;
-    r.nodes = R_nodes;
-    r.memBytes = R_maxStackBytes;
-    r.maxDepth = R_maxDepth;
+    r.value = bestVal;
+    r.weight = bestW;
+    r.chosen = bestItems;
+    r.timeout = timeIsUp;
+    r.nodes = nbNodes;
+    r.memBytes = maxStack;
+    r.maxDepth = deepest;
     return r;
 }
 
-// ---------------------------------------------------------------
-// Iterative DFS
-// ---------------------------------------------------------------
+
+// ---------- iterative version , we make our own stack ----------
 
 struct State {
     int i;
     long long weight;
     long long value;
-    unsigned long long taken;
+    unsigned long long taken;   // bit number k = 1 means we took item k
 };
 
-inline Result dfsIterative(const Instance& ins, double timeoutSec) {
+inline Result dfsIterative(const Instance& ins, double timeoutSec)
+{
     Result r;
     int n = ins.items.size();
-    if (n > 64) {
+
+    if (n > 64) {     // only 64 bits in taken
         r.timeout = true;
         return r;
     }
-    Clock::time_point deadline = Clock::now() + chrono::microseconds((long long)(timeoutSec * 1e6));
 
-    long long bestValue = -1, bestWeight = 0;
+    Clock::time_point limit = Clock::now() + chrono::milliseconds((long long)(timeoutSec*1000));
+
+    long long best = -1;
+    long long bestWeight = 0;
     unsigned long long bestTaken = 0;
+
     long long nodes = 0;
-    size_t maxSize = 0;
+    int maxSize = 0;
 
-    vector<State> stack;
-    stack.push_back({0, 0, 0, 0ULL});
+    vector<State> st;
+    st.push_back( {0, 0, 0, 0} );   //start of the tree
 
-    while (!stack.empty()) {
-        if (stack.size() > maxSize) maxSize = stack.size();
-        State s = stack.back();
-        stack.pop_back();
+    while (!st.empty())
+    {
+        if (st.size() > maxSize)
+            maxSize = st.size();
 
+        State s = st.back();
+        st.pop_back();
         nodes++;
-        if ((nodes & CHECK_EVERY) == 0 && Clock::now() > deadline) {
-            r.timeout = true;
-            break;
+
+        if (nodes % 1000000 == 0) {
+            if (Clock::now() > limit) {
+                r.timeout = true;
+                break;
+            }
         }
 
-        if (s.i == n) { // leaf
-            if (s.value > bestValue) {
-                bestValue = s.value;
+        if (s.i == n) {   //leaf
+            if (s.value > best) {
+                best = s.value;
                 bestWeight = s.weight;
                 bestTaken = s.taken;
             }
@@ -142,21 +161,27 @@ inline Result dfsIterative(const Instance& ins, double timeoutSec) {
         }
 
         const Item& it = ins.items[s.i];
-        // "take" is pushed first so "skip" is popped first, same order as the recursive version
+
+        // we push "take" first, so "dont take" comes out first (same order as recursive)
         if (s.weight + it.weight <= ins.capacity) {
-            stack.push_back({s.i + 1, s.weight + it.weight, s.value + it.profit,
-                             s.taken | (1ULL << s.i)});
+            unsigned long long t = s.taken | (1ULL << s.i);
+            st.push_back({s.i+1, s.weight + it.weight, s.value + it.profit, t});
         }
-        stack.push_back({s.i + 1, s.weight, s.value, s.taken});
+        st.push_back({ s.i+1, s.weight, s.value, s.taken });
     }
 
-    r.value = bestValue;
+    r.value = best;
     r.weight = bestWeight;
-    for (int k = 0; k < n; k++)
-        if (bestTaken & (1ULL << k)) r.chosen.push_back(ins.items[k].index);
+
+    //get the items back from the bits
+    for (int k = 0; k < n; k++) {
+        if (bestTaken & (1ULL << k))
+            r.chosen.push_back(ins.items[k].index);
+    }
+
     r.nodes = nodes;
-    r.maxDepth = (int)maxSize;
-    r.memBytes = (long long)(maxSize * sizeof(State));
+    r.maxDepth = maxSize;
+    r.memBytes = maxSize * sizeof(State);
     return r;
 }
 

@@ -1,28 +1,33 @@
 // tests.cpp
-// Tests for the two DFS versions. Each test prints PASS or FAIL.
-// The descriptions of the tests are in TESTS.md.
+//tests for the 2 dfs, every test prints PASS or FAIL
 //
 // usage : tests <datasetDir>
 //
-// To check the optimal values on the dataset we use a small bottom-up DP (dpCheck).
-// It is only a checking tool for the tests, the real DP part of the project is done by member C.
+// dpCheck is a small DP only to verify our answers
+// (the real DP of the project is done by member C)
 
 #include "knapsack.h"
 #include "dfs.h"
 #include <cstdio>
-#include <algorithm>
-#include <set>
-
 using namespace std;
 
-int passed = 0, failed = 0;
 
-void check(bool ok, const string& name) {
-    if (ok) { passed++; printf("PASS  %s\n", name.c_str()); }
-    else    { failed++; printf("FAIL  %s\n", name.c_str()); }
+int passed = 0;
+int failed = 0;
+
+void check(bool ok, string name)
+{
+    if (ok) {
+        passed++;
+        printf("PASS  %s\n", name.c_str());
+    } else {
+        failed++;
+        printf("FAIL  %s\n", name.c_str());
+    }
 }
 
-// builds an instance by hand : weights and profits, items numbered 1..n
+
+// make a small instance by hand, items are numbered from 1
 Instance makeInstance(long long W, vector<long long> w, vector<long long> p) {
     Instance ins;
     ins.id = "hand";
@@ -30,116 +35,166 @@ Instance makeInstance(long long W, vector<long long> w, vector<long long> p) {
     ins.n = w.size();
     ins.replicate = 1;
     ins.capacity = W;
-    for (size_t k = 0; k < w.size(); k++) ins.items.push_back({(int)k + 1, w[k], p[k]});
+
+    for (int i = 0; i < w.size(); i++) {
+        ins.items.push_back({i+1, w[i], p[i]});
+    }
     return ins;
 }
 
-// simple bottom-up DP, only gives the optimal value
-long long dpCheck(const Instance& ins) {
+
+//bottom up DP , gives only the best value
+long long dpCheck(Instance ins)
+{
     vector<long long> best(ins.capacity + 1, 0);
-    for (const Item& it : ins.items)
-        for (long long c = ins.capacity; c >= it.weight; c--)
-            best[c] = max(best[c], best[c - it.weight] + it.profit);
+
+    for (int i = 0; i < ins.items.size(); i++) {
+        long long w = ins.items[i].weight;
+        long long p = ins.items[i].profit;
+
+        for (long long c = ins.capacity; c >= w; c--) {
+            if (best[c - w] + p > best[c])
+                best[c] = best[c - w] + p;
+        }
+    }
     return best[ins.capacity];
 }
 
-// the chosen items must really give the value and fit in the knapsack
-bool solutionIsValid(const Instance& ins, const Result& r) {
+
+// check the chosen items realy give this value and fit in the bag
+bool solutionIsValid(Instance ins, Result r)
+{
     long long w = 0, p = 0;
-    set<int> seen;
-    for (int idx : r.chosen) {
-        if (seen.count(idx)) return false; // same item twice
-        seen.insert(idx);
+
+    for (int i = 0; i < r.chosen.size(); i++)
+    {
+        //same item 2 times is not allowed
+        for (int j = i+1; j < r.chosen.size(); j++) {
+            if (r.chosen[i] == r.chosen[j]) return false;
+        }
+
         bool found = false;
-        for (const Item& it : ins.items)
-            if (it.index == idx) { w += it.weight; p += it.profit; found = true; }
-        if (!found) return false;
+        for (int k = 0; k < ins.items.size(); k++) {
+            if (ins.items[k].index == r.chosen[i]) {
+                w += ins.items[k].weight;
+                p += ins.items[k].profit;
+                found = true;
+            }
+        }
+        if (found == false) return false;
     }
+
     return w <= ins.capacity && p == r.value && w == r.weight;
 }
 
-// runs both versions on a hand instance and compares with what we expect
-void handTest(const string& name, const Instance& ins, long long expValue, vector<int> expItems) {
+
+void handTest(string name, Instance ins, long long expValue, vector<int> expItems)
+{
     Result a = dfsRecursive(ins, 60);
     Result b = dfsIterative(ins, 60);
+
     check(a.value == expValue && a.chosen == expItems && solutionIsValid(ins, a), name + " (recursive)");
-    check(b.value == expValue && b.chosen == expItems && solutionIsValid(ins, b), name + " (iterative)");
+    check(b.value == expValue && b.chosen == expItems && solutionIsValid(ins, b), name + " (Iterative)");
 }
 
-// all instances of size n (or the first perFamily of each family)
-void datasetTest(const string& dir, int n, int perFamily, double timeoutSec) {
+
+// test on the instances of the dataset
+void datasetTest(string dir, int n, int perFamily, double timeoutSec)
+{
     vector<Instance> list = sampleByFamily(loadInstances(dir, n), perFamily);
-    int okValue = 0, okValid = 0, okSame = 0, total = list.size();
-    for (const Instance& ins : list) {
+
+    int total = list.size();
+    int okValue = 0;
+    int okValid = 0;
+    int okSame = 0;
+
+    for (int i = 0; i < list.size(); i++) {
+        Instance ins = list[i];
         Result a = dfsRecursive(ins, timeoutSec);
         Result b = dfsIterative(ins, timeoutSec);
         long long opt = dpCheck(ins);
-        if (!a.timeout && !b.timeout && a.value == opt && b.value == opt) okValue++;
-        if (solutionIsValid(ins, a) && solutionIsValid(ins, b)) okValid++;
-        if (a.chosen == b.chosen) okSame++;
+
+        if (!a.timeout && !b.timeout && a.value == opt && b.value == opt)
+            okValue++;
+        if (solutionIsValid(ins, a) && solutionIsValid(ins, b))
+            okValid++;
+        if (a.chosen == b.chosen)
+            okSame++;
     }
+
     string tag = "n=" + to_string(n) + ", " + to_string(total) + " instances";
+
     printf("      (%s : optimal %d, valid %d, same items %d)\n", tag.c_str(), okValue, okValid, okSame);
-    check(total > 0 && okValue == total, "T12 dataset " + tag + " : value = DP optimum");
-    check(total > 0 && okValid == total, "T13 dataset " + tag + " : chosen items are valid");
-    check(total > 0 && okSame == total, "T14 dataset " + tag + " : recursive and iterative pick the same items");
+
+    check(total > 0 && okValue == total, "T12 dataset " + tag + " : same value as the DP");
+    check(total > 0 && okValid == total, "T13 Dataset " + tag + " : chosen items are valid");
+    check(total > 0 && okSame == total, "T14 dataset " + tag + " : recursive and iterative take same items");
 }
 
-int main(int argc, char** argv) {
-    string dir = argc > 1 ? argv[1] : "..";
 
-    printf("--- small hand made instances ---\n");
-    // T1 textbook example
-    handTest("T1 classic example W=50", makeInstance(50, {10, 20, 30}, {60, 100, 120}), 220, {2, 3});
-    // T2 empty knapsack
-    handTest("T2 capacity 0", makeInstance(0, {5, 3}, {10, 4}), 0, {});
-    // T3 nothing fits
-    handTest("T3 every item too heavy", makeInstance(4, {5, 6, 7}, {10, 20, 30}), 0, {});
+int main(int argc, char** argv)
+{
+    string dir = "..";
+    if (argc > 1) dir = argv[1];
+
+    printf("--- small instances made by hand ---\n");
+
+    //T1 the example from the course
+    handTest("T1 classic example W=50", makeInstance(50, {10,20,30}, {60,100,120}), 220, {2,3});
+
+    // T2 bag with 0 capacity
+    handTest("T2 capacity is 0", makeInstance(0, {5, 3}, {10, 4}), 0, {});
+
+    //T3 nothing fits
+    handTest("T3 all items too heavy", makeInstance(4, {5,6,7}, {10,20,30}), 0, {});
+
     // T4 everything fits
-    handTest("T4 all items fit", makeInstance(100, {10, 20, 30}, {1, 2, 3}), 6, {1, 2, 3});
-    // T5 an item with weight exactly W
-    handTest("T5 item weight equal to W", makeInstance(10, {10, 3}, {50, 20}), 50, {1});
-    // T6 the best ratio item is not in the optimal solution
-    handTest("T6 greedy trap", makeInstance(10, {6, 5, 5}, {30, 20, 20}), 40, {2, 3});
-    // T7 a single item
-    handTest("T7 one item", makeInstance(7, {7}, {9}), 9, {1});
+    handTest("T4 All items fit", makeInstance(100, {10, 20, 30}, {1, 2, 3}), 6, {1, 2, 3});
 
-    // T8 two optimal solutions : both versions must give the same value and the same set
-    {
-        Instance ins = makeInstance(5, {5, 5}, {8, 8});
-        Result a = dfsRecursive(ins, 60), b = dfsIterative(ins, 60);
-        check(a.value == 8 && b.value == 8 && a.chosen == b.chosen, "T8 two optimal solutions, same answer");
-    }
+    //T5 weight exactly equal W
+    handTest("T5 item weight equal to W", makeInstance(10, {10,3}, {50,20}), 50, {1});
 
-    // T9 the timeout stops the search : 40 items that all fit = 2^41 nodes
-    {
-        vector<long long> w(40, 1), p(40, 1);
-        Instance ins = makeInstance(1000, w, p);
-        Result a = dfsRecursive(ins, 0.05), b = dfsIterative(ins, 0.05);
-        check(a.timeout && b.timeout, "T9 timeout is detected on n=40");
-    }
+    // T6 greedy by ratio would be wrong here
+    handTest("T6 greedy trap", makeInstance(10, {6,5,5}, {30,20,20}), 40, {2,3});
 
-    // T10 if everything fits nothing is cut : the tree has 2^(n+1)-1 nodes
-    {
-        vector<long long> w(10, 1), p(10, 1);
-        Instance ins = makeInstance(1000, w, p);
-        Result a = dfsRecursive(ins, 60), b = dfsIterative(ins, 60);
-        check(a.nodes == 2047 && b.nodes == 2047, "T10 full tree n=10 has 2047 nodes");
-    }
+    //T7
+    handTest("T7 only one item", makeInstance(7, {7}, {9}), 9, {1});
 
-    // T11 memory of DFS grows with n, not with 2^n
-    {
-        vector<long long> w(20, 1), p(20, 1);
-        Instance ins = makeInstance(1000, w, p);
-        Result a = dfsRecursive(ins, 60), b = dfsIterative(ins, 60);
-        check(a.maxDepth == 20 && b.maxDepth <= 21, "T11 depth 20 and stack size <= n+1");
-    }
+    // T8 two solutions with the same value, both dfs must pick the same one
+    Instance t8 = makeInstance(5, {5,5}, {8,8});
+    Result a8 = dfsRecursive(t8, 60);
+    Result b8 = dfsIterative(t8, 60);
+    check(a8.value == 8 && b8.value == 8 && a8.chosen == b8.chosen, "T8 two best solutions, same answer");
 
-    printf("--- benchmark instances (checked with a DP) ---\n");
-    datasetTest(dir, 10, 0, 60);  // all 1000 instances
-    datasetTest(dir, 20, 0, 60);  // all 1000 instances
-    datasetTest(dir, 30, 1, 300); // first instance of each family
+    // T9 timeout : 40 items that all fit is way too many nodes
+    vector<long long> ones40(40, 1);
+    Instance t9 = makeInstance(1000, ones40, ones40);
+    Result a9 = dfsRecursive(t9, 0.05);
+    Result b9 = dfsIterative(t9, 0.05);
+    check(a9.timeout && b9.timeout, "T9 timeout works on n=40");
+
+    // T10 everything fits so the tree is full : 2^11 - 1 = 2047 nodes
+    vector<long long> ones10(10, 1);
+    Instance t10 = makeInstance(1000, ones10, ones10);
+    Result a10 = dfsRecursive(t10, 60);
+    Result b10 = dfsIterative(t10, 60);
+    check(a10.nodes == 2047 && b10.nodes == 2047, "T10 full tree n=10 has 2047 nodes");
+
+    //T11 memory grows like n and not like 2^n
+    vector<long long> ones20(20, 1);
+    Instance t11 = makeInstance(1000, ones20, ones20);
+    Result a11 = dfsRecursive(t11, 60);
+    Result b11 = dfsIterative(t11, 60);
+    check(a11.maxDepth == 20 && b11.maxDepth <= 21, "T11 depth 20 and stack size <= n+1");
+
+
+    printf("--- dataset instances (checked with a DP) ---\n");
+    datasetTest(dir, 10, 0, 60);    // all of them
+    datasetTest(dir, 20, 0, 60);
+    datasetTest(dir, 30, 1, 300);   //first one of each family
 
     printf("\n%d passed, %d failed\n", passed, failed);
-    return failed == 0 ? 0 : 1;
+
+    if (failed == 0) return 0;
+    return 1;
 }
