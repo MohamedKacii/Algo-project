@@ -36,11 +36,17 @@ Sol bfs(const vector<long long>& w,const vector<long long>& p,long long cap){
         level=move(next);
     }
 
+
+
+    
     
     Node best=level[0];
     
     for(int k=1;k<(int)level.size();k++)
         if(level[k].value>best.value) best=level[k];
+
+
+
 
     
     vector<int> items;
@@ -49,4 +55,13 @@ Sol bfs(const vector<long long>& w,const vector<long long>& p,long long cap){
 
         if(best.taken&(1ULL<<i)) items.push_back(i);
     return {best.value,items};
+
+
+
+
+
+
+
+
+    
 }
